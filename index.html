@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MedFlow Dashboard</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: #0d1117;
+        color: #e8edf5;
+        font-family: 'Segoe UI', system-ui, sans-serif;
+      }
+      * { box-sizing: border-box; }
+      #root { min-height: 100vh; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script type="text/babel">
+      const { useState, useEffect, useCallback } = React;
+
+      // ─────────────────────────────────────────────
+      // INITIAL DATA
+      // ─────────────────────────────────────────────
+      const ROLES = ["Admin", "Nurse", "Doctor", "Pharmacist", "Patient"];
+      const QUEUE_STATES = [
+        "AWAITING_TRIAGE",
+        "AWAITING_DOCTOR",
+        "AWAITING_DOCTOR_REVIEW",
+        "AWAITING_PHARMACY",
+        "DISCHARGED",
+      ];
+      const STATE_LABELS = {
+        AWAITING_TRIAGE: "Awaiting Triage",
+        AWAITING_DOCTOR: "Awaiting Doctor",
+        AWAITING_DOCTOR_REVIEW: "Doctor Review",
+        AWAITING_PHARMACY: "Awaiting Pharmacy",
+        DISCHARGED: "Discharged",
+      };
+      const STATE_COLORS = {
+        AWAITING_TRIAGE: "#f59e0b",
+        AWAITING_DOCTOR: "#3b82f6",
+        AWAITING_DOCTOR_REVIEW: "#06b6d4",
+        AWAITING_PHARMACY: "#ec4899",
+        DISCHARGED: "#10b981",
+      };
+
+      const DEFAULT_DRUGS = [
+        { id: 1, name: "Paracetamol 500mg", stock: 120 },
+        { id: 2, name: "Amoxicillin 250mg", stock: 80 },
+        { id: 3, name: "Ibuprofen 400mg", stock: 95 },
+        { id: 4, name: "Metformin 500mg", stock: 60 },
+        { id: 5, name: "Amlodipine 5mg", stock: 45 },
+        { id: 6, name: "Omeprazole 20mg", stock: 70 },
+        { id: 7, name: "Ciprofloxacin 500mg", stock: 55 },
+        { id: 8, name: "Lisinopril 10mg", stock: 30 },
+        { id: 9, name: "Atorvastatin 20mg", stock: 40 },
+        { id: 10, name: "Azithromycin 500mg", stock: 25 },
+        { id: 11, name: "Metronidazole 400mg", stock: 85 },
+        { id: 12, name: "Artemether-Lumefantrine", stock: 50 },
+      ];
+
+      const SEED_PATIENTS = [
+        { id: 1, name: "Amara Okafor", age: 34, complaint: "Fever & Headache", temperature: 38.2, weight: 62.5, state: "AWAITING_DOCTOR", doctor: "Dr. Chidi", vitals: true },
+        { id: 2, name: "Bola Adeyemi", age: 52, complaint: "Chest Pain", temperature: 37.1, weight: 78.0, state: "AWAITING_TRIAGE", doctor: null, vitals: true },
+        { id: 3, name: "Emeka Nwosu", age: 28, complaint: "Malaria Symptoms", temperature: 39.1, weight: 70.0, state: "AWAITING_DOCTOR_REVIEW", doctor: "Dr. Chidi", vitals: true },
+        { id: 4, name: "Fatima Musa", age: 41, complaint: "Diabetes Review", temperature: 36.6, weight: 65.0, state: "AWAITING_PHARMACY", doctor: "Dr. Chidi", vitals: true },
+        { id: 5, name: "Chuka Eze", age: 19, complaint: "Sore Throat", temperature: 37.8, weight: 68.0, state: "DISCHARGED", doctor: "Dr. Chidi", vitals: true },
+      ];
+
+      const SEED_USERS = [
+        { id: 1, name: "Admin User", role: "Admin", pin: "0000" },
+        { id: 2, name: "Nurse Adaeze", role: "Nurse", pin: "1111" },
+        { id: 3, name: "Dr. Chidi", role: "Doctor", pin: "2222" },
+        { id: 5, name: "Pharmacist Kemi", role: "Pharmacist", pin: "4444" },
+      ];
+
+      // ─────────────────────────────────────────────
+      // ICONS (inline SVG)
+      // ─────────────────────────────────────────────
+      const Icon = ({ d, size = 18, color = "currentColor", strokeWidth = 2 }) => (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+          <path d={d} />
+        </svg>
+      );
+
+      const Icons = {
+        users: "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
+        activity: "M22 12h-4l-3 9L9 3l-3 9H2",
+        pill: "M10.5 20H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v7.5M12 12H2M12 12V4M22 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM19 16v6M16 19h6",
+        flask: "M10 2v7.31l-3.88 8.56A2 2 0 0 0 7.93 20h8.14a2 2 0 0 0 1.81-2.13L14 9.31V2M8.5 2h7M6 12h12",
+        shield: "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z",
+        logout: "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9",
+        plus: "M12 5v14M5 12h14",
+        check: "M20 6 9 17l-5-5",
+        x: "M18 6 6 18M6 6l12 12",
+        thermometer: "M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z",
+        weight: "M4 7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v1a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM12 17v-4M8 21h8M8 21a2 2 0 0 0 0-4h8a2 2 0 0 0 0 4",
+        home: "m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+        clock: "M12 2a10 10 0 1 0 0 20A10 10 0 0 0 12 2zM12 6v6l4 2",
+        arrow: "M5 12h14M12 5l7 7-7 7",
+        lock: "M19 11H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2zM7 11V7a5 5 0 0 1 10 0v4",
+        wifi: "M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01",
+        eye: "M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
+        chart: "M18 20V10M12 20V4M6 20v-6",
+        refresh: "M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15",
+      };
+
+      // ─────────────────────────────────────────────
+      // COMPONENTS
+      // ─────────────────────────────────────────────
+      const Badge = ({ state }) => (
+        <span style={{
+          background: STATE_COLORS[state] + "22",
+          color: STATE_COLORS[state],
+          border: `1px solid ${STATE_COLORS[state]}44`,
+          borderRadius: 6,
+          padding: "2px 8px",
+          fontSize: 11,
+          fontWeight: 700,
+          letterSpacing: 0.5,
+          whiteSpace: "nowrap",
+        }}>
+          {STATE_LABELS[state]}
+        </span>
+      );
+
+      const Card = ({ children, style = {} }) => (
+        <div style={{
+          background: "#1a1f2e",
+          border: "1px solid #2a3045",
+          borderRadius: 12,
+          padding: 20,
+          ...style,
+        }}>
+          {children}
+        </div>
+      );
+
+      const StatCard = ({ label, value, icon, color = "#00d4aa" }) => (
+        <Card style={{ display: "flex", alignItems: "center", gap: 16 }}>
+          <div style={{
+            background: color + "18",
+            borderRadius: 10,
+            padding: 12,
+            color,
+            flexShrink: 0,
+          }}>
+            <Icon d={Icons[icon]} size={22} color={color} />
+          </div>
+          <div>
+            <div style={{ color: "#8892a4", fontSize: 12, marginBottom: 4 }}>{label}</div>
+            <div style={{ color: "#e8edf5", fontSize: 24, fontWeight: 800 }}>{value}</div>
+          </div>
+        </Card>
+      );
+
+      const Button = ({ children, onClick, variant = "primary", small = false, disabled = false, style = {} }) => {
+        const base = {
+          border: "none",
+          borderRadius: 8,
+          cursor: disabled ? "not-allowed" : "pointer",
+          fontWeight: 600,
+          fontSize: small ? 12 : 13,
+          padding: small ? "6px 12px" : "10px 18px",
+          opacity: disabled ? 0.5 : 1,
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 6,
+          transition: "all 0.15s",
+          ...style,
+        };
+        const variants = {
+          primary: { background: "#00d4aa", color: "#0d1117" },
+          danger: { background: "#ef4444", color: "#fff" },
+          outline: { background: "transparent", color: "#8892a4", border: "1px solid #2a3045" },
+          ghost: { background: "#2a3045", color: "#e8edf5" },
+          warning: { background: "#f59e0b", color: "#0d1117" },
+          purple: { background: "#8b5cf6", color: "#fff" },
+          pink: { background: "#ec4899", color: "#fff" },
+        };
+        return (
+          <button onClick={disabled ? undefined : onClick} style={{ ...base, ...variants[variant] }}>
+            {children}
+          </button>
+        );
+      };
+
+      const Input = ({ placeholder, value, onChange, type = "text", style = {} }) => (
+        <input
+          type={type}
+          placeholder={placeholder}
+          value={value}
+          onChange={e => onChange(e.target.value)}
+          style={{
+            background: "#111827",
+            border: "1px solid #2a3045",
+            borderRadius: 8,
+            color: "#e8edf5",
+            padding: "9px 13px",
+            fontSize: 13,
+            outline: "none",
+            width: "100%",
+            boxSizing: "border-box",
+            ...style,
+          }}
+        />
+      );
+
+      const Select = ({ value, onChange, options, style = {} }) => (
+        <select
+          value={value}
+          onChange={e => onChange(e.target.value)}
+          style={{
+            background: "#111827",
+            border: "1px solid #2a3045",
+            borderRadius: 8,
+            color: "#e8edf5",
+            padding: "9px 13px",
+            fontSize: 13,
+            outline: "none",
+            width: "100%",
+            boxSizing: "border-box",
+            ...style,
+          }}
+        >
+          {options.map(o => (
+            <option key={o.value} value={o.value}>{o.label}</option>
+          ))}
+        </select>
+      );
+
+      const Modal = ({ title, onClose, children }) => (
+        <div style={{
+          position: "fixed", inset: 0, background: "rgba(0,0,0,0.7)",
+          display: "flex", alignItems: "center", justifyContent: "center",
+          zIndex: 1000, padding: 20,
+        }}>
+          <div style={{
+            background: "#1a1f2e", border: "1px solid #2a3045", borderRadius: 16,
+            padding: 28, width: "100%", maxWidth: 480, maxHeight: "90vh", overflowY: "auto",
+          }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
+              <h3 style={{ margin: 0, color: "#e8edf5", fontSize: 16, fontWeight: 700 }}>{title}</h3>
+              <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", color: "#8892a4" }}>
+                <Icon d={Icons.x} size={20} />
+              </button>
+            </div>
+            {children}
+          </div>
+        </div>
+      );
+
+      // ─────────────────────────────────────────────
+      // VIEWS
+      // ─────────────────────────────────────────────
+
+      function KioskView({ patients, setPatients, patientCounter, setPatientCounter }) {
+        const [step, setStep] = useState("idle");
+        const [name, setName] = useState("");
+        const [age, setAge] = useState("");
+        const [complaint, setComplaint] = useState("");
+        const [temp, setTemp] = useState(null);
+        const [weight, setWeight] = useState(null);
+        const [scanning, setScanning] = useState(false);
+        const [lcd, setLcd] = useState(["MedFlow Kiosk v1.0", "Ready for Patient", "Stand on platform", "Press START"]);
+
+        const startScan = () => {
+          if (!name || !age || !complaint) return;
+          setScanning(true);
+          setStep("scanning");
+          setLcd(["Scanning...", "Please stand still", "Reading sensors...", ""]);
+          let t = 0;
+          const interval = setInterval(() => {
+            t++;
+            if (t === 1) setLcd(["Temperature...", "Please hold still", "Contactless scan", "MLX90614 active"]);
+            if (t === 2) setLcd(["Weight...", "Step off platform", "Capturing weight", "HX711 active"]);
+            if (t === 3) {
+              setTemp(36.7 + Math.random() * 2.4);
+              setWeight(45 + Math.random() * 40);
+            }
+            if (t === 4) {
+              clearInterval(interval);
+              setScanning(false);
+              setStep("result");
+            }
+          }, 1000);
+        };
+
+        const registerPatient = () => {
+          const newPatient = {
+            id: patientCounter + 1,
+            name,
+            age: Number(age),
+            complaint,
+            temperature: Number(temp?.toFixed(1)),
+            weight: Number(weight?.toFixed(1)),
+            state: "AWAITING_TRIAGE",
+            doctor: null,
+            vitals: true,
+            prescriptions: [],
+            consultationNote: "",
+          };
+          setPatients(prev => [newPatient, ...prev]);
+          setPatientCounter(patientCounter + 1);
+          setName("");
+          setAge("");
+          setComplaint("");
+          setTemp(null);
+          setWeight(null);
+          setStep("registered");
+        };
+
+        return (
+          <div style={{ display: "grid", gap: 20, gridTemplateColumns: "1fr 380px", alignItems: "start" }}>
+            <div style={{ display: "grid", gap: 20 }}>
+              <Card>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <div>
+                    <div style={{ color: "#8892a4", fontSize: 12, marginBottom: 8 }}>Contactless Patient Kiosk</div>
+                    <h2 style={{ color: "#e8edf5", margin: 0, fontSize: 22 }}>Self-Registration Station</h2>
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <span style={{ fontSize: 12, color: "#4a5568" }}>Status</span>
+                    <Badge state="AWAITING_TRIAGE" />
+                  </div>
+                </div>
+                <div style={{ marginTop: 20 }}>
+                  <div style={{ display: "grid", gap: 12 }}>
+                    <Input placeholder="Patient name" value={name} onChange={setName} />
+                    <Input placeholder="Age" value={age} onChange={setAge} />
+                    <Input placeholder="Complaint" value={complaint} onChange={setComplaint} />
+                  </div>
+                </div>
+                <div style={{ display: "flex", gap: 10, marginTop: 20 }}>
+                  <Button onClick={startScan} disabled={scanning || !name || !age || !complaint}>
+                    <Icon d={Icons.refresh} size={14} /> {scanning ? "Scanning..." : "Start Scan"}
+                  </Button>
+                  <Button variant="outline" onClick={() => setStep("idle")} disabled={scanning}>Reset</Button>
+                </div>
+                <div style={{ marginTop: 20, background: "#0f172a", border: "1px solid #2a3045", borderRadius: 16, padding: 20, minHeight: 140 }}>
+                  <div style={{ color: "#8892a4", fontSize: 11, marginBottom: 10 }}>Kiosk LCD Readout</div>
+                  <div style={{ fontFamily: "'Courier New', monospace", lineHeight: 1.6, color: "#d1d5db" }}>
+                    {lcd.map((line, index) => <div key={index}>{line || " "}</div>)}
+                  </div>
+                </div>
+              </Card>
+              {step === "result" && (
+                <Card>
+                  <div style={{ display: "grid", gap: 12 }}>
+                    <div style={{ color: "#8892a4", fontSize: 11 }}>Scan complete. Review data.</div>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                      <div style={{ background: "#111827", borderRadius: 12, padding: 16 }}>
+                        <div style={{ color: "#8892a4", fontSize: 11 }}>Temperature</div>
+                        <div style={{ color: "#e8edf5", fontSize: 24, fontWeight: 700 }}>{temp?.toFixed(1)}°C</div>
+                      </div>
+                      <div style={{ background: "#111827", borderRadius: 12, padding: 16 }}>
+                        <div style={{ color: "#8892a4", fontSize: 11 }}>Weight</div>
+                        <div style={{ color: "#e8edf5", fontSize: 24, fontWeight: 700 }}>{weight?.toFixed(1)} kg</div>
+                      </div>
+                    </div>
+                    <Button onClick={registerPatient} style={{ width: "100%", justifyContent: "center" }}>
+                      Register Patient
+                    </Button>
+                  </div>
+                </Card>
+              )}
+              {step === "registered" && (
+                <Card>
+                  <div style={{ color: "#22c55e", fontSize: 16, marginBottom: 10 }}>Patient successfully registered.</div>
+                  <div style={{ color: "#94a3b8", fontSize: 13 }}>The patient has been added to the waiting queue.</div>
+                </Card>
+              )}
+            </div>
+            <Card>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div>
+                  <div style={{ color: "#8892a4", fontSize: 12, marginBottom: 8 }}>Queue Snapshot</div>
+                  <h3 style={{ color: "#e8edf5", margin: 0, fontSize: 18 }}>Today’s waiting list</h3>
+                </div>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                  {QUEUE_STATES.map(state => (
+                    <Badge key={state} state={state} />
+                  ))}
+                </div>
+              </div>
+              <div style={{ marginTop: 16, display: "grid", gap: 10 }}>
+                {patients.slice(0, 5).map(patient => (
+                  <div key={patient.id} style={{ display: "grid", gap: 8, padding: 14, background: "#0f172a", borderRadius: 14 }}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                      <div>
+                        <div style={{ color: "#e8edf5", fontWeight: 700 }}>{patient.name}</div>
+                        <div style={{ color: "#94a3b8", fontSize: 12 }}>{patient.complaint}</div>
+                      </div>
+                      <Badge state={patient.state} />
+                    </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, color: "#94a3b8", fontSize: 12 }}>
+                      <span>Age: {patient.age}</span>
+                      <span>Doctor: {patient.doctor || "Triage"}</span>
+                      <span>Temp: {patient.temperature}°C</span>
+                      <span>Weight: {patient.weight} kg</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          </div>
+        );
+      }
+
+      function LoginView({ onLogin, error, setError }) {
+        const [role, setRole] = useState("Admin");
+        const [pin, setPin] = useState("");
+
+        const handleLogin = () => {
+          const user = SEED_USERS.find(u => u.role === role && u.pin === pin);
+          if (!user) {
+            setError("Invalid PIN for selected role.");
+            return;
+          }
+          setError("");
+          onLogin(user);
+        };
+
+        return (
+          <div style={{
+            minHeight: "100vh", background: "#0d1117",
+            display: "flex", alignItems: "center", justifyContent: "center",
+            fontFamily: "'Segoe UI', system-ui, sans-serif",
+          }}>
+            <div style={{ width: 380 }}>
+              <div style={{ textAlign: "center", marginBottom: 40 }}>
+                <div style={{
+                  width: 64, height: 64, borderRadius: 16,
+                  background: "linear-gradient(135deg, #00d4aa, #0066ff)",
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  margin: "0 auto 16px", fontSize: 28,
+                }}>
+                  🏥
+                </div>
+                <h1 style={{ color: "#e8edf5", margin: 0, fontSize: 28, fontWeight: 900, letterSpacing: -1 }}>
+                  Med<span style={{ color: "#00d4aa" }}>Flow</span>
+                </h1>
+                <p style={{ color: "#8892a4", fontSize: 13, margin: "6px 0 0" }}>
+                  Cloud-Integrated Healthcare Ecosystem
+                </p>
+                <p style={{ color: "#4a5568", fontSize: 11, margin: "4px 0 0" }}>
+                  Veritas University Abuja — B.Eng Computer Engineering
+                </p>
+              </div>
+
+              <Card>
+                <div style={{ marginBottom: 16 }}>
+                  <div style={{ color: "#8892a4", fontSize: 11, marginBottom: 8 }}>SELECT ROLE</div>
+                  <Select
+                    value={role}
+                    onChange={r => { setRole(r); setPin(""); }}
+                    options={ROLES.map(r => ({ value: r, label: r }))}
+                  />
+                </div>
+                <div style={{ marginBottom: 20 }}>
+                  <div style={{ color: "#8892a4", fontSize: 11, marginBottom: 8 }}>PIN / PASSWORD</div>
+                  <Input type="password" placeholder="Enter PIN" value={pin} onChange={setPin} />
+                  <div style={{ color: "#4a5568", fontSize: 11, marginTop: 6 }}>
+                    Demo PIN for {role}: {({ Admin: "0000", Nurse: "1111", Doctor: "2222", Pharmacist: "4444", Patient: "1234" })[role]}
+                  </div>
+                  {error && <div style={{ color: "#ef4444", fontSize: 12, marginTop: 6 }}>{error}</div>}
+                </div>
+                <Button onClick={handleLogin} style={{ width: "100%", justifyContent: "center" }}>
+                  <Icon d={Icons.lock} size={15} /> Sign In with JWT
+                </Button>
+              </Card>
+
+              <div style={{ marginTop: 16, display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
+                { ["NestJS", "Next.js", "PostgreSQL", "Socket.IO", "Argon2"].map(t => (
+                  <span key={t} style={{ background: "#1a1f2e", color: "#4a5568", borderRadius: 6, padding: "3px 8px", fontSize: 11 }}>{t}</span>
+                )) }
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      function MedFlowApp() {
+        const [currentUser, setCurrentUser] = useState(null);
+        const [activeTab, setActiveTab] = useState("dashboard");
+        const [patients, setPatients] = useState(SEED_PATIENTS.map(p => ({
+          ...p,
+          prescriptions: p.state === "AWAITING_PHARMACY" ? [{ drug: "Metformin 500mg", status: "PENDING" }] : [],
+          consultationNote: "",
+        })));
+        const [users] = useState(SEED_USERS);
+        const [patientCounter, setPatientCounter] = useState(5);
+        const [tick, setTick] = useState(0);
+        const [error, setError] = useState("");
+
+        useEffect(() => {
+          if (!currentUser) return;
+          const interval = setInterval(() => setTick(t => t + 1), 5000);
+          return () => clearInterval(interval);
+        }, [currentUser]);
+
+        const navItems = {
+          Admin: [
+            { id: "dashboard", label: "Dashboard", icon: "home" },
+            { id: "queue", label: "Queue", icon: "users" },
+          ],
+          Nurse: [
+            { id: "kiosk", label: "Kiosk", icon: "thermometer" },
+            { id: "queue", label: "Queue", icon: "users" },
+          ],
+          Doctor: [
+            { id: "consultation", label: "Consultation", icon: "activity" },
+            { id: "queue", label: "Queue", icon: "users" },
+          ],
+          Pharmacist: [
+            { id: "pharmacy", label: "Pharmacy", icon: "pill" },
+            { id: "queue", label: "Queue", icon: "users" },
+          ],
+          Patient: [
+            { id: "patient", label: "My Records", icon: "eye" },
+          ],
+        };
+
+        const defaultTabs = {
+          Admin: "dashboard", Nurse: "kiosk", Doctor: "consultation",
+          Pharmacist: "pharmacy", Patient: "patient",
+        };
+
+        const currentNav = currentUser ? navItems[currentUser.role] || [] : [];
+
+        const filteredPatients = patients.filter(p => p.state !== "DISCHARGED");
+        const queueSummary = QUEUE_STATES.map(state => ({
+          state,
+          count: patients.filter(p => p.state === state).length,
+        }));
+
+        const handleLogout = () => {
+          setCurrentUser(null);
+          setActiveTab(defaultTabs[currentUser?.role] || "dashboard");
+        };
+
+        return currentUser ? (
+          <div style={{ minHeight: "100vh", background: "#0d1117", color: "#e8edf5", padding: 24 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "280px 1fr", gap: 24 }}>
+              <Card style={{ minHeight: "calc(100vh - 48px)", position: "sticky", top: 24 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+                  <div>
+                    <div style={{ color: "#8892a4", fontSize: 12, marginBottom: 10 }}>Signed in as</div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                      <div style={{ width: 46, height: 46, borderRadius: 14, background: "#111827", display: "grid", placeItems: "center", fontSize: 18 }}>👤</div>
+                      <div>
+                        <div style={{ fontWeight: 700 }}>{currentUser.name}</div>
+                        <div style={{ color: "#94a3b8", fontSize: 12 }}>{currentUser.role}</div>
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ display: "grid", gap: 12 }}>
+                    {currentNav.map(item => (
+                      <button key={item.id} onClick={() => setActiveTab(item.id)} style={{
+                        width: "100%",
+                        background: activeTab === item.id ? "#101828" : "transparent",
+                        border: "1px solid #232b3f",
+                        color: activeTab === item.id ? "#e8edf5" : "#94a3b8",
+                        padding: "12px 14px",
+                        borderRadius: 12,
+                        cursor: "pointer",
+                        textAlign: "left",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 10,
+                      }}>
+                        <Icon d={Icons[item.icon]} size={16} color={activeTab === item.id ? "#00d4aa" : "#94a3b8"} />
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                  <Button variant="outline" onClick={handleLogout}>Log Out</Button>
+                </div>
+              </Card>
+
+              <div style={{ display: "grid", gap: 20 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 20, alignItems: "center" }}>
+                  <div>
+                    <h1 style={{ margin: 0, fontSize: 28 }}>MedFlow {currentUser.role}</h1>
+                    <div style={{ color: "#94a3b8", fontSize: 13, marginTop: 6 }}>
+                      Real-time queue insights and care workflows for a connected clinic.
+                    </div>
+                  </div>
+                  <Button variant="ghost" onClick={() => setPatients([...patients])}>
+                    <Icon d={Icons.refresh} size={16} /> Refresh
+                  </Button>
+                </div>
+
+                {activeTab === "dashboard" && currentUser.role === "Admin" && (
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 20 }}>
+                    <StatCard label="Total Patients" value={patients.length} icon="users" />
+                    <StatCard label="Waiting Now" value={filteredPatients.length} icon="clock" color="#8b5cf6" />
+                    <StatCard label="Active Users" value={users.length} icon="shield" color="#ec4899" />
+                  </div>
+                )}
+
+                {activeTab === "queue" && (
+                  <Card>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+                      <div>
+                        <div style={{ color: "#8892a4", fontSize: 12 }}>Queue Overview</div>
+                        <h2 style={{ margin: 0, fontSize: 20 }}>Patient Flow</h2>
+                      </div>
+                      <div style={{ color: "#94a3b8", fontSize: 12 }}>Last update: {tick * 5}s ago</div>
+                    </div>
+                    <div style={{ display: "grid", gap: 12 }}>
+                      {QUEUE_STATES.map(state => (
+                        <div key={state} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: 16, background: "#0f172a", borderRadius: 14 }}>
+                          <div>
+                            <div style={{ fontWeight: 700 }}>{STATE_LABELS[state]}</div>
+                            <div style={{ color: "#94a3b8", fontSize: 12 }}>{queueSummary.find(q => q.state === state)?.count || 0} patients</div>
+                          </div>
+                          <Badge state={state} />
+                        </div>
+                      ))}
+                    </div>
+                  </Card>
+                )}
+
+                {activeTab === "kiosk" && (
+                  <KioskView patients={patients} setPatients={setPatients} patientCounter={patientCounter} setPatientCounter={setPatientCounter} />
+                )}
+
+                {activeTab === "consultation" && (
+                  <Card>
+                    <div style={{ display: "grid", gap: 20 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                        <div>
+                          <div style={{ color: "#8892a4", fontSize: 12 }}>Doctor Consultation</div>
+                          <h2 style={{ margin: 0, fontSize: 20 }}>Assigned Patients</h2>
+                        </div>
+                        <span style={{ color: "#94a3b8", fontSize: 12 }}>{filteredPatients.length} active</span>
+                      </div>
+                      {filteredPatients.slice(0, 5).map(patient => (
+                        <div key={patient.id} style={{ display: "grid", gap: 12, padding: 16, background: "#0f172a", borderRadius: 14 }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                            <div><strong>{patient.name}</strong> <span style={{ color: "#94a3b8", fontSize: 12 }}>({patient.age} yrs)</span></div>
+                            <Badge state={patient.state} />
+                          </div>
+                          <div style={{ color: "#94a3b8", fontSize: 13 }}>{patient.complaint}</div>
+                          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", color: "#94a3b8", fontSize: 12 }}>
+                            <span>Doctor: {patient.doctor || "Dr. Chidi"}</span>
+                            <span>Temp: {patient.temperature}°C</span>
+                            <span>Weight: {patient.weight} kg</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </Card>
+                )}
+
+                {activeTab === "pharmacy" && (
+                  <Card>
+                    <div style={{ display: "grid", gap: 16 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                        <div>
+                          <div style={{ color: "#8892a4", fontSize: 12 }}>Pharmacy Dashboard</div>
+                          <h2 style={{ margin: 0, fontSize: 20 }}>Prescription Queue</h2>
+                        </div>
+                        <span style={{ color: "#94a3b8", fontSize: 12 }}>{patients.filter(p => p.prescriptions.length).length} orders</span>
+                      </div>
+                      {patients.filter(p => p.prescriptions.length).map(patient => (
+                        <div key={patient.id} style={{ padding: 16, background: "#0f172a", borderRadius: 14 }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}>
+                            <div>
+                              <div style={{ fontWeight: 700 }}>{patient.name}</div>
+                              <div style={{ color: "#94a3b8", fontSize: 12 }}>Awaiting pharmaceutical release</div>
+                            </div>
+                            <Badge state={patient.state} />
+                          </div>
+                          <div style={{ marginTop: 12, color: "#94a3b8", fontSize: 12 }}>
+                            {patient.prescriptions.map(p => p.drug).join(", ")}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </Card>
+                )}
+
+                {activeTab === "patient" && (
+                  <Card>
+                    <div style={{ display: "grid", gap: 16 }}>
+                      <div style={{ color: "#8892a4", fontSize: 12 }}>Patient Portal</div>
+                      <h2 style={{ margin: 0, fontSize: 20 }}>My Current Record</h2>
+                      <div style={{ color: "#94a3b8", fontSize: 13 }}>
+                        This demo patient view is a placeholder for personal records and appointment status.
+                      </div>
+                    </div>
+                  </Card>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <LoginView onLogin={user => { setCurrentUser(user); setActiveTab(defaultTabs[user.role]); }} error={error} setError={setError} />
+        );
+      }
+
+      const root = ReactDOM.createRoot(document.getElementById('root'));
+      root.render(<MedFlowApp />);
+    </script>
+  </body>
+</html>
