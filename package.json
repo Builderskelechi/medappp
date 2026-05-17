@@ -1,0 +1,12 @@
+{
+  "name": "medflow-dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "start": "npx http-server . -p 8000",
+    "deploy": "npx gh-pages -d ."
+  },
+  "devDependencies": {
+    "gh-pages": "^5.0.0"
+  }
+}
